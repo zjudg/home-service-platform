@@ -130,6 +130,11 @@ aside {
   background: transparent;
 }
 
+.el-select:not(.header-search-select),
+.el-tree-select {
+  min-width: 120px;
+}
+
 .components-container {
   margin: 30px 50px;
   position: relative;

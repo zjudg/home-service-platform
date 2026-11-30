@@ -30,11 +30,17 @@ public class ScheduleTask {
     /** 自动派单锁名 */
     private static final String LOCK_DISPATCH = "zjudg:dispatch:compensate";
 
+    /** 支付状态补偿锁名 */
+    private static final String LOCK_PAYMENT_RECONCILE = "zjudg:payment:reconcile";
+
     @Resource
     private IBatchJobTaskService batchJobTaskServer;
 
     @Resource
     private com.zjude.system.service.IZjudgDispatchService dispatchService;
+
+    @Resource
+    private com.zjude.system.service.IZjudgOrderPaymentService orderPaymentService;
 
     @Resource
     private ZjudgScheduleLease lease;
@@ -69,6 +75,21 @@ public class ScheduleTask {
             if (success > 0)
             {
                 log.info("自动派单补偿完成，本次派单 {} 单", success);
+            }
+        });
+    }
+
+    /**
+     * 支付回调丢失时主动查单补写订单状态；订单列表不再长期停留在待支付。
+     */
+    @Scheduled(fixedDelay = 300_000L, initialDelay = 60_000L)
+    public void reconcilePendingPayments()
+    {
+        lease.runExclusively(LOCK_PAYMENT_RECONCILE, Duration.ofMinutes(4), () -> {
+            int repaired = orderPaymentService.reconcilePendingPayments();
+            if (repaired > 0)
+            {
+                log.info("支付状态补偿完成，本次确认/修复 {} 笔", repaired);
             }
         });
     }

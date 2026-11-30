@@ -56,6 +56,8 @@ public class ZjudgOrder extends BaseEntity {
     private BigDecimal masterPrice;
     private String orderStatus;
     private String paymentStatus;
+    /** 最新退款申请状态，仅用于订单列表展示，不存储在订单表中。 */
+    private String refundStatus;
     /** 收款渠道（WECHAT / OFFLINE）。 */
     private String paymentSource;
     /** 结算状态（0未结算 1已结算 2已冲回） */
@@ -136,6 +138,9 @@ public class ZjudgOrder extends BaseEntity {
     public void setOrderStatus(String value) { orderStatus = value; }
     public String getPaymentStatus() { return paymentStatus; }
     public void setPaymentStatus(String value) { paymentStatus = value; }
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getRefundStatus() { return refundStatus; }
+    public void setRefundStatus(String value) { refundStatus = value; }
     public String getPaymentSource() { return paymentSource; }
     public void setPaymentSource(String value) { paymentSource = value; }
     public Integer getReviewed() { return reviewed; }

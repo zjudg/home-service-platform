@@ -168,7 +168,9 @@ import UiPrice from '@/components/ui/UiPrice.vue'
 import { listCategories, listServices } from '@/api/service'
 import { useCityStore } from '@/stores/city'
 import { assetUrl } from '@/utils/assets'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const cityStore = useCityStore()
 
 const activeCategory = ref('')

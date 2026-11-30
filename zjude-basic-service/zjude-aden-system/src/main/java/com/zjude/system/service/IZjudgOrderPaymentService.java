@@ -43,4 +43,11 @@ public interface IZjudgOrderPaymentService
      * @return 同步后的订单
      */
     ZjudgOrder syncPaymentStatus(String orderId, String userId);
+
+    /**
+     * 补偿核对近期未支付流水及已支付但订单状态仍未支付的记录。
+     *
+     * @return 本轮确认成功或修复的订单数
+     */
+    int reconcilePendingPayments();
 }

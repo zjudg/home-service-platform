@@ -25,13 +25,15 @@ import com.zjude.common.core.domain.model.LoginUser;
 import com.zjude.common.core.page.TableDataInfo;
 import com.zjude.common.utils.SecurityUtils;
 import com.zjude.common.utils.StringUtils;
+import com.zjude.integrated.sms.SmsTemplateDispatcher;
 import com.zjude.system.domain.ZjudgOrder;
 import com.zjude.system.domain.ZjudgRefund;
 import com.zjude.system.domain.ZjudgServiceReview;
 import com.zjude.system.domain.ZjudgOrderExtraTime;
 import com.zjude.system.domain.ZjudgService;
-import com.zjude.system.service.IZjudgOrderService;
 import com.zjude.system.service.IZjudgOrderExtraTimeService;
+import com.zjude.system.service.IZjudgOrderPaymentService;
+import com.zjude.system.service.IZjudgOrderService;
 import com.zjude.system.service.IZjudgRefundService;
 import com.zjude.system.service.IZjudgReviewService;
 
@@ -49,6 +51,9 @@ public class MiniOrderController extends BaseController
     private IZjudgOrderService orderService;
 
     @Resource
+    private IZjudgOrderPaymentService orderPaymentService;
+
+    @Resource
     private IZjudgReviewService reviewService;
 
     @Resource
@@ -56,6 +61,9 @@ public class MiniOrderController extends BaseController
 
     @Resource
     private IZjudgOrderExtraTimeService extraTimeService;
+
+    @Resource
+    private SmsTemplateDispatcher smsTemplateDispatcher;
 
     /**
      * 当前用户的订单列表。
@@ -83,6 +91,12 @@ public class MiniOrderController extends BaseController
     public AjaxResult orderDetail(@PathVariable String orderId)
     {
         LoginUser loginUser = SecurityUtils.getLoginUser();
+        // 详情页作为回调丢失时的补偿入口；支付状态为待支付时，先向微信查单并修复本地状态。
+        ZjudgOrder beforeSync = orderService.selectByIdAndUser(orderId, loginUser.getUserId());
+        if (beforeSync != null && "0".equals(beforeSync.getPaymentStatus()))
+        {
+            orderPaymentService.syncPaymentStatus(orderId, loginUser.getUserId());
+        }
         ZjudgOrder order = orderService.selectByIdAndUser(orderId, loginUser.getUserId());
         if (order == null)
         {
@@ -180,6 +194,7 @@ public class MiniOrderController extends BaseController
                 body.quantity(), body.remark(), body.address(), body.phone(), loginUser.getUserId(),
                 displayName(loginUser), body.cityId());
 
+        smsTemplateDispatcher.sendOrderCreated(order);
         order.setMasterPrice(null);
         return AjaxResult.success("预约成功", order);
     }

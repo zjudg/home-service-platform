@@ -1,6 +1,11 @@
 package com.zjude.web.service.impl;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Date;
 import java.util.List;
 import jakarta.annotation.Resource;
 import org.slf4j.Logger;
@@ -13,7 +18,9 @@ import com.zjude.common.utils.StringUtils;
 import com.zjude.common.utils.uuid.base.BaseKeyGenerate;
 import com.zjude.integrated.payment.WechatPayClient;
 import com.zjude.system.domain.ZjudgOrder;
+import com.zjude.system.domain.ZjudgBookingSlot;
 import com.zjude.system.domain.ZjudgRefund;
+import com.zjude.system.mapper.ZjudgBookingSlotMapper;
 import com.zjude.system.mapper.ZjudgOrderMapper;
 import com.zjude.system.mapper.ZjudgRefundMapper;
 import com.zjude.system.service.IZjudgRefundService;
@@ -35,6 +42,9 @@ public class ZjudgRefundServiceImpl implements IZjudgRefundService
 {
     private static final Logger log = LoggerFactory.getLogger(ZjudgRefundServiceImpl.class);
 
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final long REFUND_CUTOFF_HOURS = 2;
+
     /** 退款单主键前缀 */
     private static final String REFUND_KEY_PREFIX = "ZR_";
 
@@ -49,6 +59,9 @@ public class ZjudgRefundServiceImpl implements IZjudgRefundService
 
     @Resource
     private ZjudgOrderMapper orderMapper;
+
+    @Resource
+    private ZjudgBookingSlotMapper slotMapper;
 
     @Resource
     private IZjudgSettleService settleService;
@@ -76,11 +89,12 @@ public class ZjudgRefundServiceImpl implements IZjudgRefundService
         {
             throw new ServiceException("当前订单状态不支持退款");
         }
-        // 已完成服务通常不再支持自助退款，由平台人工介入
-        if ("2".equals(order.getOrderStatus()))
+        // 仅待接单或已接单、且服务尚未开始的订单允许用户自助申请退款。
+        if (!"0".equals(order.getOrderStatus()) && !"4".equals(order.getOrderStatus()))
         {
-            throw new ServiceException("服务已完成，如需退款请联系客服");
+            throw new ServiceException("当前订单已取消或服务已开始，不能申请退款");
         }
+        validateRefundTimeWindow(order.getAppointmentDate(), order.getSlotId());
         BigDecimal amount = refundableAmount(orderId);
         if (amount.signum() <= 0)
         {
@@ -110,6 +124,33 @@ public class ZjudgRefundServiceImpl implements IZjudgRefundService
         refund.setCreateBy(userId);
         refundMapper.insert(refund);
         return refundMapper.selectById(refund.getRefundId());
+    }
+
+    private void validateRefundTimeWindow(Date appointmentDate, String slotId)
+    {
+        if (appointmentDate == null || StringUtils.isEmpty(slotId))
+        {
+            throw new ServiceException("预约时间信息不完整，暂时不能申请退款");
+        }
+
+        ZjudgBookingSlot slot = slotMapper.selectById(slotId);
+        if (slot == null || slot.getStartTime() == null)
+        {
+            throw new ServiceException("无法获取预约开始时间，暂时不能申请退款");
+        }
+
+        LocalDate appointmentDay = appointmentDate instanceof java.sql.Date sqlDate
+                ? sqlDate.toLocalDate()
+                : appointmentDate.toInstant().atZone(BUSINESS_ZONE).toLocalDate();
+        if (!isRefundWindowOpen(appointmentDay, slot.getStartTime(), LocalDateTime.now(BUSINESS_ZONE)))
+        {
+            throw new ServiceException("距离预约开始不足2小时，不能申请退款");
+        }
+    }
+
+    static boolean isRefundWindowOpen(LocalDate appointmentDay, LocalTime startTime, LocalDateTime now)
+    {
+        return LocalDateTime.of(appointmentDay, startTime).isAfter(now.plusHours(REFUND_CUTOFF_HOURS));
     }
 
     @Override

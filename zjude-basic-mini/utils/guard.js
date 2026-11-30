@@ -1,6 +1,6 @@
 import { TOKEN_KEY } from '@/constants/app'
 import { getStorage } from '@/utils/storage'
-import { showDialog } from '@/utils/feedback'
+import { openLoginPopup } from '@/utils/login-popup'
 
 // 页面路由白名单：登录后只允许回跳到这些站内页面
 export const LOGIN_REDIRECT_ALLOWLIST = [
@@ -30,7 +30,7 @@ export const LOGIN_REDIRECT_ALLOWLIST = [
   '/pages/master/wallet/index',
 ]
 
-// 无页面栈可回退时，reLaunch 的兜底页面
+// 登录弹窗处理后无页面栈可回退时的兜底页面
 export const HOME_PATH = '/pages/home/index'
 
 // 前端登录态判定：与 auth store 保持同一数据源（本地 token）
@@ -63,24 +63,19 @@ export function buildLoginUrl (redirect) {
 }
 
 export function goLogin (redirect) {
-  uni.navigateTo({ url: buildLoginUrl(redirect) })
+  openLoginPopup(redirect || currentPageUrl())
 }
 
-// 需要登录的页面入口守卫：未登录时跳转登录页并返回 false
+// 需要登录的页面入口守卫：未登录时打开登录弹窗并返回 false
 export function ensureLoggedIn (redirect) {
   if (isAuthenticated()) return true
   goLogin(redirect)
   return false
 }
 
-// 页面内动作级守卫：未登录时弹窗确认后去登录
+// 页面内动作级守卫：未登录时打开登录弹窗
 export async function requireLogin (callback) {
   if (isAuthenticated()) return callback?.()
-  const confirmed = await showDialog({
-    title: '登录后继续',
-    content: '登录后可管理预约和服务信息',
-    confirmText: '去登录'
-  })
-  if (confirmed) goLogin(currentPageUrl())
+  goLogin(currentPageUrl())
   return undefined
 }

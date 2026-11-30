@@ -1,16 +1,16 @@
 <template>
   <view class="user-page has-tabbar">
-    <UiNavbar :back="false" title="我的">
-      <template #right>
-        <view class="settings-btn" @click.stop="openSettings">
-          <uni-icons type="gear" size="20" color="#7a726c" />
-        </view>
-      </template>
-    </UiNavbar>
+    <UiNavbar
+      :back="false"
+      title="我的"
+    />
 
     <view class="user-body">
       <!-- 个人资料 -->
-      <view class="profile-card card" @click="!loggedIn && goLogin()">
+      <view
+        class="profile-card card"
+        @click="!loggedIn && goLogin()"
+      >
         <view
           class="avatar"
           @click.stop="editAvatar"
@@ -28,36 +28,81 @@
           />
         </view>
         <view class="profile-copy">
-          <text class="profile-name">{{ loggedIn ? displayName : '点击登录' }}</text>
-          <text class="profile-meta">{{ loggedIn ? '欢迎回来，管理您的服务' : '登录后查看预约与评价' }}</text>
+          <text class="profile-name">
+            {{ loggedIn ? displayName : '点击登录' }}
+          </text>
+          <text class="profile-meta">
+            {{ loggedIn ? '欢迎回来，管理您的服务' : '登录后查看预约与评价' }}
+          </text>
+        </view>
+        <view
+          v-if="loggedIn"
+          class="profile-settings"
+          @click.stop="openProfileSettings"
+        >
+          <uni-icons
+            type="gear"
+            size="20"
+            color="#7a726c"
+          />
         </view>
       </view>
 
       <!-- 订单概览 -->
       <view class="orders-card card">
         <view class="orders-head">
-          <text class="orders-title">预约订单</text>
-          <view class="orders-all" @click="openOrders()">
+          <text class="orders-title">
+            预约订单
+          </text>
+          <view
+            class="orders-all"
+            @click="openOrders()"
+          >
             <text>全部</text>
-            <uni-icons type="right" size="11" color="#a39b95" />
+            <uni-icons
+              type="right"
+              size="11"
+              color="#a39b95"
+            />
           </view>
         </view>
         <view class="orders-grid">
-          <view v-for="item in orderStats" :key="item.status" class="orders-item" @click="openOrders(item.status)">
+          <view
+            v-for="item in orderStats"
+            :key="item.status"
+            class="orders-item"
+            @click="openOrders(item.status)"
+          >
             <view class="orders-value-wrap">
-              <text class="orders-value">{{ item.value }}</text>
-              <view v-if="item.value > 0 && item.status === PAYMENT_PENDING" class="orders-badge" />
+              <text class="orders-value">
+                {{ item.value }}
+              </text>
+              <view
+                v-if="item.value > 0 && item.status === PAYMENT_PENDING"
+                class="orders-badge"
+              />
             </view>
-            <text class="orders-label">{{ item.title }}</text>
+            <text class="orders-label">
+              {{ item.title }}
+            </text>
           </view>
         </view>
       </view>
 
       <!-- 最近订单：把「有几单」变成「是哪一单」 -->
-      <view v-if="loggedIn && latestOrder" class="latest-card card" @click="openOrderDetail(latestOrder)">
+      <view
+        v-if="loggedIn && latestOrder"
+        class="latest-card card"
+        @click="openOrderDetail(latestOrder)"
+      >
         <view class="latest-head">
-          <text class="latest-title">最近订单</text>
-          <view class="status-pill" :class="canPayOrder(latestOrder) ? 'status-pill--payment-pending' : `status-pill--${latestOrder.orderStatus}`">
+          <text class="latest-title">
+            最近订单
+          </text>
+          <view
+            class="status-pill"
+            :class="canPayOrder(latestOrder) ? 'status-pill--payment-pending' : `status-pill--${latestOrder.orderStatus}`"
+          >
             <view class="status-dot" />
             <text>{{ userOrderStatusLabel(latestOrder) }}</text>
           </view>
@@ -79,58 +124,132 @@
             />
           </view>
           <view class="latest-copy">
-            <text class="latest-name">{{ latestOrder.serviceName || '家政服务' }}</text>
+            <text class="latest-name">
+              {{ latestOrder.serviceName || '家政服务' }}
+            </text>
             <view class="latest-meta">
-              <uni-icons type="calendar" size="12" color="#a39b95" />
+              <uni-icons
+                type="calendar"
+                size="12"
+                color="#a39b95"
+              />
               <text>{{ appointmentText(latestOrder) }}</text>
             </view>
           </view>
-          <uni-icons type="right" size="14" color="#c4bcb6" />
+          <uni-icons
+            type="right"
+            size="14"
+            color="#c4bcb6"
+          />
         </view>
       </view>
 
       <!-- 待评价提醒：完工但未评价的订单，直接给入口 -->
-      <view v-if="loggedIn && pendingReviews.length" class="review-tip card" @click="openReview(pendingReviews[0])">
+      <view
+        v-if="loggedIn && pendingReviews.length"
+        class="review-tip card"
+        @click="openReview(pendingReviews[0])"
+      >
         <view class="review-icon">
-          <uni-icons type="star-filled" size="16" color="#d98a1f" />
+          <uni-icons
+            type="star-filled"
+            size="16"
+            color="#d98a1f"
+          />
         </view>
         <view class="review-copy">
-          <text class="review-title">有 {{ pendingReviews.length }} 单待评价</text>
-          <text class="review-desc">评价后帮助更多人选到合适的师傅</text>
+          <text class="review-title">
+            有 {{ pendingReviews.length }} 单待评价
+          </text>
+          <text class="review-desc">
+            评价后帮助更多人选到合适的师傅
+          </text>
         </view>
-        <text class="review-action">去评价</text>
+        <text class="review-action">
+          去评价
+        </text>
       </view>
 
       <!-- 服务入口 -->
       <UiSection title="我的服务">
         <view class="menu-card card">
-          <view v-for="(item, index) in serviceActions" :key="item.title" class="menu-row" :class="{ 'menu-row--last': index === serviceActions.length - 1 }" @click="item.action">
-            <view class="menu-icon" :class="`menu-icon--${item.tone}`">
-              <uni-icons :type="item.icon" size="18" :color="item.color" />
+          <view
+            v-for="(item, index) in serviceActions"
+            :key="item.title"
+            class="menu-row"
+            :class="{ 'menu-row--last': index === serviceActions.length - 1 }"
+            @click="item.action"
+          >
+            <view
+              class="menu-icon"
+              :class="`menu-icon--${item.tone}`"
+            >
+              <uni-icons
+                :type="item.icon"
+                size="18"
+                :color="item.color"
+              />
             </view>
             <view class="menu-copy">
-              <text class="menu-title">{{ item.title }}</text>
-              <text class="menu-desc">{{ item.desc }}</text>
+              <text class="menu-title">
+                {{ item.title }}
+              </text>
+              <text class="menu-desc">
+                {{ item.desc }}
+              </text>
             </view>
-            <uni-icons type="right" size="14" color="#c4bcb6" />
+            <uni-icons
+              type="right"
+              size="14"
+              color="#c4bcb6"
+            />
           </view>
         </view>
       </UiSection>
 
       <!-- 师傅入口：未入驻显示招募，已入驻显示师傅中心；未登录也展示以承接招募 -->
-      <view class="master-entry card" @click="openMasterCenter">
-        <view class="master-icon" :class="{ 'master-icon--active': canEnterMaster }">
-          <uni-icons :type="canEnterMaster ? 'staff-filled' : 'personadd'" size="18" :color="canEnterMaster ? '#e06a3d' : '#7a726c'" />
+      <view
+        class="master-entry card"
+        @click="openMasterCenter"
+      >
+        <view
+          class="master-icon"
+          :class="{ 'master-icon--active': canEnterMaster }"
+        >
+          <uni-icons
+            :type="canEnterMaster ? 'staff-filled' : 'personadd'"
+            size="18"
+            :color="canEnterMaster ? '#e06a3d' : '#7a726c'"
+          />
         </view>
         <view class="master-copy">
-          <text class="master-title">{{ canEnterMaster ? '师傅工作台' : '成为师傅' }}</text>
-          <text class="master-desc">{{ masterEntryDesc }}</text>
+          <text class="master-title">
+            {{ canEnterMaster ? '师傅工作台' : '成为师傅' }}
+          </text>
+          <text class="master-desc">
+            {{ masterEntryDesc }}
+          </text>
         </view>
-        <uni-icons type="right" size="14" color="#c4bcb6" />
+        <uni-icons
+          type="right"
+          size="14"
+          color="#c4bcb6"
+        />
       </view>
 
-      <button v-if="loggedIn" class="logout" @click="logout">退出登录</button>
-      <text v-else class="login-hint">登录后可管理预约、地址与评价</text>
+      <button
+        v-if="loggedIn"
+        class="logout"
+        @click="logout"
+      >
+        退出登录
+      </button>
+      <text
+        v-else
+        class="login-hint"
+      >
+        登录后可管理预约、地址与评价
+      </text>
     </view>
 
     <AppFeedback />
@@ -145,7 +264,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import uniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import AppTabBar from '@/components/AppTabBar.vue'
@@ -167,7 +286,9 @@ import { goLogin as guardGoLogin, isAuthenticated, requireLogin as guardRequireL
 import { showDialog, showToast } from '@/utils/feedback'
 import { requestSubscribe } from '@/composables/usePayment'
 import { MINI_PROGRAM_MODE_MASTER, setMiniProgramMode } from '@/utils/mini-program-mode'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
 const userAvatar = computed(() => assetUrl(authStore.user?.avatar || authStore.user?.avatarUrl || ''))
@@ -179,7 +300,9 @@ const masterStore = useMasterStore()
 const addressStore = useAddressStore()
 const { canEnterMaster, roles } = useIdentity()
 const isAdmin = computed(() => roles.value.includes('admin') || roles.value.includes('mini_admin'))
-const loggedIn = computed(() => isAuthenticated())
+// 直接订阅 Pinia 的登录状态。读取 storage 只能得到登录前的快照，
+// 登录弹窗完成授权后不会触发页面重新渲染。
+const loggedIn = computed(() => authStore.isLoggedIn)
 const displayName = computed(() => authStore.user?.nickName || authStore.user?.userName || '用户')
 
 const orderStats = ref([
@@ -254,23 +377,35 @@ const pendingReviews = computed(() =>
   finishedOrders.value.filter(item => Number(item.reviewed || 0) === 0)
 )
 
-// 「我的」是 tabBar 页面，用 onShow 而非 onMounted：登录/退出后返回本页才能刷新状态
+function resetUserData () {
+  masterStore.reset()
+  addressStore.reset()
+  favoriteCount.value = null
+  activeOrders.value = []
+  finishedOrders.value = []
+  orderStats.value = orderStats.value.map(item => ({ ...item, value: 0 }))
+}
+
+function refreshUserData () {
+  loadOrders()
+  masterStore.loadProfile().catch(() => {})
+  // 地址条数用于菜单说明文案，失败不影响页面
+  addressStore.load().catch(() => {})
+  loadFavoriteCount()
+}
+
+// 登录弹窗在当前页面完成注册后不会触发 onShow；订阅 store 状态，
+// 让昵称、头像以及订单/地址等数据立即切换到已登录状态。
+watch(() => authStore.isLoggedIn, (value) => {
+  if (value) refreshUserData()
+  else resetUserData()
+})
+
+// 「我的」是 tabBar 页面，用 onShow 而非 onMounted：登录/退出后返回本页还能刷新状态
 onShow(async () => {
   await configStore.load().catch(() => {})
-  if (isAuthenticated()) {
-    loadOrders()
-    masterStore.loadProfile().catch(() => {})
-    // 地址条数用于菜单说明文案，失败不影响页面
-    addressStore.load().catch(() => {})
-    loadFavoriteCount()
-  } else {
-    masterStore.reset()
-    addressStore.reset()
-    favoriteCount.value = null
-    activeOrders.value = []
-    finishedOrders.value = []
-    orderStats.value = orderStats.value.map(item => ({ ...item, value: 0 }))
-  }
+  if (authStore.isLoggedIn) refreshUserData()
+  else resetUserData()
 })
 
 function loadFavoriteCount () {
@@ -389,11 +524,18 @@ function openReview (order) {
 
 // 客服：有配置号码直接拨号，没有则提示联系方式未配置，避免弹出「暂未开放」
 // 客服：优先展示弹层，内含拨号与二维码；两者都未配置时给出明确提示
-function contactSupport () {
+async function contactSupport () {
+  try {
+    await configStore.refreshSite()
+  } catch (error) {
+    showToast('客服配置读取失败，请稍后重试')
+    return
+  }
+
   if (!supportPhone.value && !supportQrCode.value) {
     showDialog({
       title: '联系客服',
-      content: '客服联系方式暂未配置，可在「设置 - 关于应用」查看最新信息。',
+      content: '暂时无法获取客服联系方式，请稍后重试。',
       showCancel: false
     })
     return
@@ -413,7 +555,7 @@ function openOrders (status = '') {
   if (!isAuthenticated()) return goLogin()
   uni.reLaunch({ url: `/pages/orders/index${status ? `?status=${status}` : ''}` })
 }
-function openSettings () { uni.navigateTo({ url: '/pages/settings/index' }) }
+function openProfileSettings () { uni.navigateTo({ url: '/pages/settings/index?section=profile' }) }
 
 async function logout () {
   const confirmed = await showDialog({
@@ -462,6 +604,17 @@ async function logout () {
 
 .profile-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 
+.profile-settings {
+  display: flex;
+  flex: 0 0 64rpx;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: $surface-muted;
+}
+
 .profile-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -473,15 +626,6 @@ async function logout () {
 
 .profile-meta { margin-top: 6rpx; font-size: $font-micro; color: $ink-500; }
 
-.settings-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 68rpx;
-  height: 68rpx;
-  border-radius: $radius-pill;
-  background: rgba(255, 255, 255, 0.86);
-}
 
 .user-body { padding: $space-3 $page-gutter $space-4; }
 

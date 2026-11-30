@@ -62,7 +62,7 @@
 </template>
 
 <script setup name="WebsiteSettings">
-import { getWebsiteSettings, saveConfig } from '@/api/settings/website'
+import { getWebsiteSettings, saveWebsiteSettings } from '@/api/settings/website'
 import MaterialImageField from '@/components/MaterialImageField'
 
 const { proxy } = getCurrentInstance()
@@ -193,7 +193,11 @@ async function getList () {
 async function submitForm () {
   saving.value = true
   try {
-    await saveConfig({ ...form })
+    const payload = {}
+    settings.forEach(item => {
+      payload[item.key.replace('website.', '')] = form[item.key]
+    })
+    await saveWebsiteSettings(payload)
     proxy.$modal.msgSuccess('保存成功')
   } finally {
     saving.value = false

@@ -65,18 +65,12 @@ public class PageSettingsServiceImpl implements IPageSettingsService
                 WechatConfigKeys.FIELD_ADMIN_CREATED,
                 WechatConfigKeys.FIELD_ADMIN_ACCEPTED));
         pages.put("sms", keys(
-                SmsConfigKeys.PROVIDER,
                 SmsConfigKeys.ALIYUN_STATUS,
                 SmsConfigKeys.ALIYUN_ACCESS_KEY_ID,
                 SmsConfigKeys.ALIYUN_ACCESS_KEY_SECRET,
-                SmsConfigKeys.ALIYUN_SIGNATURE,
                 SmsConfigKeys.ALIYUN_SIGN_NAME,
                 SmsConfigKeys.ALIYUN_ENDPOINT,
-                SmsConfigKeys.ALIYUN_REGION_ID,
-                SmsConfigKeys.ALIYUN_TEMPLATE_LOGIN,
-                SmsConfigKeys.ALIYUN_TEMPLATE_REGISTER,
-                SmsConfigKeys.ALIYUN_TEMPLATE_RESET_PASSWORD,
-                SmsConfigKeys.ALIYUN_TEMPLATE_ORDER));
+                SmsConfigKeys.ALIYUN_ORDER_ADMIN_MOBILES));
         pages.put("payment", keys(
                 PaymentConfigKeys.WECHAT_ENABLED,
                 PaymentConfigKeys.WECHAT_APP_ID,

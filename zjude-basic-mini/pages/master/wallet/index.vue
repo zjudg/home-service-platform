@@ -227,7 +227,9 @@ import { applyWithdraw, getWallet, listMyWithdraws, listWalletLogs } from '@/api
 import { useMasterStore } from '@/stores/master'
 import { MASTER_TAB_ITEMS } from '@/constants/master-navigation'
 import { showToast, toastSuccess } from '@/utils/feedback'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const masterStore = useMasterStore()
 const loading = ref(false)
 const submitting = ref(false)

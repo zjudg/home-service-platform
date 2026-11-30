@@ -78,20 +78,43 @@ export function payOrder (orderId) {
           package: params.package,
           signType: params.signType || 'RSA',
           paySign: params.paySign,
-          success: () => resolve(true),
+          success: () => resolve({ completed: true }),
           fail: error => {
             const message = error?.errMsg || ''
             if (message.indexOf('cancel') >= 0) {
               reject(new Error('已取消支付'))
             } else {
-              reject(new Error(message || '支付失败'))
+              // 微信客户端的 fail 回调可能出现在扣款已完成但客户端未收到结果时；
+              // 先查服务端，不要仅凭客户端回调把订单判成支付失败。
+              resolve({ completed: false })
             }
           }
         })
       })
     })
-    .then(() => syncPaymentStatus(orderId))
-    .then(response => resolvePayResult(response))
+    .then(async paymentResult => {
+      const response = await syncPaymentStatusWithRetry(orderId)
+      const result = resolvePayResult(response)
+      if (!result.paid && !paymentResult.completed) {
+        throw new Error('支付结果暂未确认，请稍后刷新订单；如已扣款，请勿重复支付并联系客服')
+      }
+      return result
+    })
+}
+
+/**
+ * 微信支付成功后短暂轮询服务端查单，避免微信侧到账状态尚未同步时只查一次，
+ * 导致用户刚付完款仍看到“待支付”。最终仍只认服务端核验后的订单状态。
+ */
+async function syncPaymentStatusWithRetry (orderId) {
+  const maxAttempts = 5
+  let response
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    response = await syncPaymentStatus(orderId)
+    if (resolvePayResult(response).paid || attempt === maxAttempts) return response
+    await new Promise(resolve => setTimeout(resolve, 1000))
+  }
+  return response
 }
 
 export function payBusiness (bizType, bizId) {

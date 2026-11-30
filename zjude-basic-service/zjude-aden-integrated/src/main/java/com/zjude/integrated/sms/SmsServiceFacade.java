@@ -16,19 +16,27 @@ public class SmsServiceFacade implements SmsService
     @Resource
     private AliyunSmsService aliyunSmsService;
 
+    @Resource
+    private SmsTemplateDispatcher smsTemplateDispatcher;
+
     @Override
     public void send(String mobile, SmsScene scene, Map<String, String> params)
     {
-        // 开发/联调：未启用短信通道时直接返回，验证码由调用方回显
-        if ("true".equalsIgnoreCase(configService.selectConfigByKey(SmsConfigKeys.MOCK_ENABLED)))
-        {
-            return;
-        }
         if (!"1".equals(configService.selectConfigByKey(SmsConfigKeys.ALIYUN_STATUS)))
         {
             throw new ServiceException("短信通道未启用");
         }
-        aliyunSmsService.send(mobile, scene, params);
+        smsTemplateDispatcher.sendEvent(eventFor(scene), mobile, params);
+    }
+
+    @Override
+    public void sendWithTemplateCode(String mobile, String templateCode, Map<String, String> params)
+    {
+        if (!"1".equals(configService.selectConfigByKey(SmsConfigKeys.ALIYUN_STATUS)))
+        {
+            throw new ServiceException("短信通道未启用");
+        }
+        aliyunSmsService.sendWithTemplateCode(mobile, templateCode, params);
     }
 
     @Override
@@ -38,6 +46,16 @@ public class SmsServiceFacade implements SmsService
         {
             throw new ServiceException("短信验证码不能为空");
         }
-        send(mobile, scene, Map.of("code", code));
+        smsTemplateDispatcher.sendCode(eventFor(scene), mobile, code);
+    }
+
+    private String eventFor(SmsScene scene)
+    {
+        return switch (scene)
+        {
+            case LOGIN -> "LOGIN_CODE";
+            case REGISTER -> "REGISTER_CODE";
+            case RESET_PASSWORD -> "RESET_PASSWORD_CODE";
+        };
     }
 }

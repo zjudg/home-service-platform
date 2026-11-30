@@ -132,7 +132,9 @@ import { useMasterStore } from '@/stores/master'
 import { MASTER_TAB_ITEMS } from '@/constants/master-navigation'
 import { ORDER_STATUS, MASTER_ORDER_TABS, orderStatusLabel } from '@/constants/order'
 import { showDialog, showToast } from '@/utils/feedback'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const masterStore = useMasterStore()
 const loading = ref(false)
 const loadingMore = ref(false)

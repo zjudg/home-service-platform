@@ -77,7 +77,9 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { listCategories, listServices } from '@/api/service'
 import { useConfigStore } from '@/stores/config'
 import { assetUrl } from '@/utils/assets'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const configStore = useConfigStore()
 const category = computed(() => configStore.category || {})
 const categories = ref([])

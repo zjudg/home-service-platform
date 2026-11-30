@@ -261,6 +261,7 @@
 
         <view class="field">
           <text class="field-label">
+            <text class="field-required">*</text>
             联系电话
           </text>
           <input
@@ -388,7 +389,7 @@ const quantityUnit = computed(() => service.value?.unitName || '')
 const quantityLabel = computed(() => ({ HOUR: '预约时长', AREA: '服务面积', COUNT: '服务数量' }[measureType.value] || '服务数量'))
 const quantityMin = computed(() => measureType.value === 'HOUR' ? 2 : measureType.value === 'COUNT' ? 1 : 0.01)
 const quantityStep = computed(() => measureType.value === 'AREA' ? 0.01 : 1)
-const quantityPlaceholder = computed(() => ({ HOUR: '至少2小时', AREA: '请输入服务面积', COUNT: '请输入服务数量' }[measureType.value] || '请输入数量'))
+const quantityPlaceholder = computed(() => ({ HOUR: '请输入时长', AREA: '请输入服务面积', COUNT: '请输入服务数量' }[measureType.value] || '请输入数量'))
 const quantityHint = computed(() => ({
   HOUR: '最少 2 小时起，必须填写整数',
   AREA: `按每${quantityUnit.value || '面积'}单价计算，支持填写小数`,
@@ -464,15 +465,18 @@ function restoreDraft () {
   if (!draftKey.value) return
   const draft = readDraft(draftKey.value)
   if (!draft) {
-    form.quantity = ''
+    form.quantity = measureType.value === 'HOUR' ? 2 : ''
     return
   }
+  const savedQuantity = Number(draft.quantity)
   Object.assign(form, {
     address: draft.address || '',
     phone: draft.phone || '',
     remark: draft.remark || '',
     date: draft.date || form.date,
-    quantity: Number(draft.quantity) || ''
+    quantity: measureType.value === 'HOUR'
+      ? (Number.isInteger(savedQuantity) && savedQuantity >= 2 ? savedQuantity : 2)
+      : (savedQuantity || '')
   })
   if (draft.slotId) form.slotId = draft.slotId
 }
@@ -592,7 +596,10 @@ async function submit () {
   if (measureType.value === 'HOUR' && (!Number.isInteger(Number(form.quantity)) || Number(form.quantity) < 2)) return showToast('预约时长必须是整数且不少于2小时')
   if (measureType.value === 'AREA' && (!Number.isFinite(Number(form.quantity)) || Number(form.quantity) <= 0)) return showToast('请填写有效的服务面积')
   if (measureType.value === 'COUNT' && (!Number.isInteger(Number(form.quantity)) || Number(form.quantity) < 1)) return showToast('请填写有效的服务数量')
-  if (!/^1\d{10}$/.test(form.phone)) return showToast('请填写正确的手机号')
+  const phone = String(form.phone || '').trim()
+  if (!phone) return showToast('请填写手机号后再下单')
+  if (!/^1\d{10}$/.test(phone)) return showToast('请填写正确的手机号')
+  form.phone = phone
   submitting.value = true
   let orderId = ''
   try {
@@ -884,6 +891,11 @@ async function submit () {
   flex: 0 0 auto;
   font-size: $font-caption;
   color: $ink-500;
+}
+
+.field-required {
+  margin-right: 4rpx;
+  color: #d9503f;
 }
 
 .field-value { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: flex-end; gap: 6rpx; }

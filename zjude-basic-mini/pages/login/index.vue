@@ -36,8 +36,8 @@
           <text class="agreement-link" @click.stop="showPolicy('隐私政策')">《隐私政策》</text>
         </view>
 
-        <view class="other-login" @click="openPhoneLogin">
-          <text class="other-login__text">其他方式登录</text>
+        <view class="other-login" @click="startStargateLogin">
+          <text class="other-login__text">使用星图账号登录</text>
           <uni-icons type="right" size="12" color="#a39b95" />
         </view>
       </view>
@@ -122,8 +122,6 @@
           >{{ countdown > 0 ? `${countdown}s` : (sending ? '发送中' : '获取验证码') }}</text>
         </view>
 
-        <text v-if="mockCode" class="mock-tip">开发环境验证码：{{ mockCode }}</text>
-
         <view class="panel-actions">
           <button class="ghost-button panel-cancel" @click="closePhoneLogin">取消</button>
           <button class="primary-button panel-confirm" :loading="phoneLoading" @click="submitPhoneLogin">确定</button>
@@ -155,6 +153,7 @@ import {
   setMiniProgramMode
 } from '@/utils/mini-program-mode'
 import { showToast, toastSuccess } from '@/utils/feedback'
+import { startStargateLogin } from '@/utils/stargate-login'
 
 const authStore = useAuthStore()
 const masterStore = useMasterStore()
@@ -174,7 +173,6 @@ const showPhonePanel = ref(false)
 const phoneLoading = ref(false)
 const sending = ref(false)
 const countdown = ref(0)
-const mockCode = ref('')
 const phone = reactive({ phone: '', code: '' })
 
 let ticker = null
@@ -261,7 +259,6 @@ async function confirmWechatLogin () {
 function openPhoneLogin () {
   if (!requireAgreement()) return
   phone.code = ''
-  mockCode.value = ''
   showPhonePanel.value = true
 }
 
@@ -292,8 +289,7 @@ async function sendCode () {
   try {
     const response = await requestSmsCode(phone.phone)
     const data = response?.data || response || {}
-    mockCode.value = data.mockCode || ''
-    showToast(mockCode.value ? `验证码：${mockCode.value}` : '验证码已发送', { type: 'success' })
+    showToast('验证码已发送', { type: 'success' })
     startCountdown(Number(data.resendIn) || 60)
   } catch (error) {
     showToast(error.message || '验证码发送失败')
@@ -663,13 +659,6 @@ async function redirectAfterLogin () {
 }
 
 .code-btn--disabled { color: $ink-300; }
-
-.mock-tip {
-  display: block;
-  margin-top: $space-2;
-  font-size: 18rpx;
-  color: $warning;
-}
 
 /* 操作 */
 .panel-actions {

@@ -9,15 +9,25 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref(getStorage(TOKEN_KEY, ''))
   const user = ref(getStorage(USER_KEY, null))
   const loading = ref(false)
-  const isLoggedIn = computed(() => Boolean(token.value))
+  const registrationPending = ref(false)
+  const isLoggedIn = computed(() => Boolean(token.value) && !registrationPending.value)
   const restored = ref(false)
   let restorePromise = null
 
   function clearSession () {
+    registrationPending.value = false
     token.value = ''
     user.value = null
     removeStorage(TOKEN_KEY)
     removeStorage(USER_KEY)
+  }
+
+  function beginRegistration () {
+    registrationPending.value = true
+  }
+
+  function completeRegistration () {
+    registrationPending.value = false
   }
 
   async function signIn (credentials) {
@@ -121,5 +131,5 @@ export const useAuthStore = defineStore('auth', () => {
     clearSession()
   })
 
-  return { token, user, loading, isLoggedIn, signIn, signInWithWechat, silentWechatSignIn, signInWithSms, loadUser, signOut, restore, clearSession }
+  return { token, user, loading, isLoggedIn, signIn, signInWithWechat, silentWechatSignIn, signInWithSms, loadUser, signOut, restore, clearSession, beginRegistration, completeRegistration }
 })

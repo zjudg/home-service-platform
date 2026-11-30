@@ -23,7 +23,9 @@ import AppFeedback from '@/components/AppFeedback.vue'
 import UiNavbar from '@/components/ui/UiNavbar.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { useConfigStore } from '@/stores/config'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const configStore = useConfigStore()
 const cartConfig = computed(() => configStore.category?.cart || {})
 const pageTitle = computed(() => findLabel('cart') || configStore.appTitle)

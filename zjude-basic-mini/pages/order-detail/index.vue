@@ -157,7 +157,7 @@
         <button v-if="canPayOrder(order)" class="primary-button action-btn" @click="pay">立即支付</button>
         <button v-if="String(order.orderStatus) === '1'" class="primary-button action-btn" @click="confirm">确认服务完成</button>
         <button v-if="String(order.orderStatus) === '2'" class="primary-button action-btn" @click="review">评价服务</button>
-        <button v-if="String(order.orderStatus) === '0' || String(order.orderStatus) === '1'" class="ghost-button action-btn action-btn--danger" @click="cancel">取消预约</button>
+        <button v-if="canCancelOrder(order)" class="ghost-button action-btn action-btn--danger" @click="cancel">取消预约</button>
       </view>
     </template>
 
@@ -169,14 +169,15 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import UiNavbar from '@/components/ui/UiNavbar.vue'
 import AppFeedback from '@/components/AppFeedback.vue'
 import UiSection from '@/components/ui/UiSection.vue'
 import UiPrice from '@/components/ui/UiPrice.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { cancelOrder, confirmOrder, createExtraTimeOrder, getOrder } from '@/api/service'
-import { canPayOrder, USER_ORDER_STEPS, userOrderStatusDesc, userOrderStatusLabel, userStepIndex } from '@/constants/order'
+import { canCancelOrder, canPayOrder, USER_ORDER_STEPS, userOrderStatusDesc, userOrderStatusLabel, userStepIndex } from '@/constants/order'
 import { payBusiness, payOrder, requestSubscribe } from '@/composables/usePayment'
 import { useConfigStore } from '@/stores/config'
 import { currentPageUrl, ensureLoggedIn } from '@/utils/guard'
@@ -211,13 +212,20 @@ const finishPhotoList = computed(() => {
   return list.map(photo => String(photo || '').trim()).filter(Boolean)
 })
 
-onMounted(async () => {
+onShow(async () => {
   if (!ensureLoggedIn(currentPageUrl())) return
   const id = getCurrentPages().at(-1)?.options?.id
   try {
     const response = await getOrder(id)
     const item = response?.data || response
-    if (item) Object.assign(order, item)
+    if (item) {
+      const alreadyPaid = String(order.paymentStatus) === '1'
+      Object.assign(order, item)
+      // Avoid a slower, stale refresh overwriting a confirmed payment after returning
+      // from WeChat or while the post-payment status check is still in flight.
+      if (alreadyPaid && String(item.paymentStatus) === '0') order.paymentStatus = '1'
+    }
+    errorMessage.value = ''
   } catch (e) {
     errorMessage.value = e.message || '订单加载失败'
   }
@@ -251,6 +259,7 @@ function statusDesc (value) {
 }
 
 async function cancel () {
+  if (!canCancelOrder(order)) return showToast('已支付订单请通过申请退款处理')
   try {
     await cancelOrder(order.orderId)
     order.orderStatus = '3'

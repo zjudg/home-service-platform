@@ -115,6 +115,11 @@ public interface ZjudgOrderMapper
             @Param("fromStatus") String fromStatus, @Param("targetStatus") String targetStatus,
             @Param("operator") String operator);
 
+    /** Cancel an owned order only while it is still unpaid. */
+    int cancelUnpaidOwned(@Param("id") String id, @Param("userId") String userId,
+            @Param("fromStatus") String fromStatus, @Param("targetStatus") String targetStatus,
+            @Param("operator") String operator);
+
     /**
      * 管理端变更状态。
      *

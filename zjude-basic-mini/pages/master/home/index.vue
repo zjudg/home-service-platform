@@ -265,7 +265,9 @@ import { ORDER_STATUS } from '@/constants/order'
 import { MASTER_TAB_ITEMS } from '@/constants/master-navigation'
 import { MINI_PROGRAM_MODE_CUSTOMER, setMiniProgramMode } from '@/utils/mini-program-mode'
 import { showToast } from '@/utils/feedback'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const masterStore = useMasterStore()
 const authStore = useAuthStore()
 const loaded = ref(false)

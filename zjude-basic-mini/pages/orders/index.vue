@@ -132,8 +132,10 @@
           </view>
 
           <view
-            v-if="hasOrderActions(order)"
-            class="order-actions"
+            :class="[
+              'order-actions',
+              { 'order-actions--single': orderActionCount(order) === 1 }
+            ]"
           >
             <button
               v-if="canCancelOrder(order)"
@@ -150,11 +152,34 @@
               去支付
             </button>
             <button
-              v-if="canRefundOrder(order)"
-              class="order-action-button order-action-button--secondary"
+              v-if="isRefundInProgress(order)"
+              class="order-action-button order-action-button--disabled"
+              disabled
+            >
+              退款处理中
+            </button>
+            <button
+              v-else-if="isRefundCompleted(order)"
+              class="order-action-button order-action-button--disabled"
+              disabled
+            >
+              已退款
+            </button>
+            <button
+              v-else-if="isRefundCandidate(order)"
+              :class="[
+                'order-action-button',
+                canRefundOrder(order) ? 'order-action-button--secondary' : 'order-action-button--disabled'
+              ]"
               @click.stop="refund(order)"
             >
               申请退款
+            </button>
+            <button
+              class="order-action-button order-action-button--secondary"
+              @click.stop="openDetail(order)"
+            >
+              订单详情
             </button>
             <button
               v-if="isReviewPending(order)"
@@ -171,7 +196,7 @@
             </text>
           </view>
           <view
-            v-if="String(order.orderStatus) === ORDER_STATUS.CANCELLED"
+            v-if="canDeleteOrder(order)"
             class="order-delete-action"
             @click.stop="removeOrder(order)"
           >
@@ -200,6 +225,80 @@
       </UiEmpty>
     </view>
 
+    <view
+      v-if="refundDialogVisible"
+      class="refund-modal-mask"
+    >
+      <view
+        class="refund-modal"
+        @click.stop
+      >
+        <text class="refund-modal__title">
+          申请退款
+        </text>
+        <text class="refund-modal__desc">
+          请选择退款原因，提交后由平台审核
+        </text>
+        <view
+          class="refund-reason-select"
+          @click="refundReasonDropdownOpen = !refundReasonDropdownOpen"
+        >
+          <text>{{ refundReasonOptions[refundReasonIndex] || '请选择退款原因' }}</text>
+          <uni-icons
+            :type="refundReasonDropdownOpen ? 'top' : 'bottom'"
+            size="14"
+            color="#a39b95"
+          />
+        </view>
+        <scroll-view
+          v-if="refundReasonDropdownOpen"
+          class="refund-reason-options"
+          scroll-y
+        >
+          <view
+            v-for="(reason, index) in refundReasonOptions"
+            :key="reason"
+            class="refund-reason-option"
+            :class="{ 'refund-reason-option--selected': index === refundReasonIndex }"
+            @click="selectRefundReason(index)"
+          >
+            <text>{{ reason }}</text>
+            <uni-icons
+              v-if="index === refundReasonIndex"
+              type="checkmarkempty"
+              size="15"
+              color="#e06a3d"
+            />
+          </view>
+        </scroll-view>
+        <textarea
+          v-if="refundReasonOptions[refundReasonIndex] === '其他'"
+          v-model="refundReasonCustom"
+          class="refund-reason-custom"
+          maxlength="500"
+          placeholder="请填写退款原因"
+          placeholder-class="refund-reason-placeholder"
+        />
+        <view class="refund-modal__actions">
+          <button
+            class="refund-modal__button refund-modal__button--cancel"
+            :disabled="refundSubmitting"
+            @click="closeRefundDialog"
+          >
+            取消
+          </button>
+          <button
+            class="refund-modal__button refund-modal__button--submit"
+            :loading="refundSubmitting"
+            :disabled="refundSubmitting"
+            @click="submitRefund"
+          >
+            提交申请
+          </button>
+        </view>
+      </view>
+    </view>
+
     <AppFeedback />
     <AppTabBar current-key="cart" />
   </view>
@@ -222,10 +321,13 @@ import {
   canCancelOrder,
   canPayOrder,
   canRefundOrder,
-  hasOrderActions,
+  isRefundCandidate,
+  isRefundCompleted,
+  isRefundInProgress,
   isReviewPending,
   matchesTab,
   ORDER_STATUS,
+  refundUnavailableReason,
   PAYMENT_PENDING,
   REVIEW_PENDING,
   orderServiceCover,
@@ -237,7 +339,9 @@ import { useConfigStore } from '@/stores/config'
 import { assetUrl } from '@/utils/assets'
 import { goLogin, isAuthenticated, requireLogin } from '@/utils/guard'
 import { showDialog, showToast, toastSuccess } from '@/utils/feedback'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const loggedIn = computed(() => isAuthenticated())
 const configStore = useConfigStore()
 const tabs = USER_ORDER_TABS
@@ -245,6 +349,13 @@ const active = ref('')
 const orders = ref([])
 const searchOpen = ref(false)
 const keyword = ref('')
+const refundDialogVisible = ref(false)
+const refundDialogOrder = ref(null)
+const refundSubmitting = ref(false)
+const refundReasonIndex = ref(0)
+const refundReasonDropdownOpen = ref(false)
+const refundReasonCustom = ref('')
+const refundReasonOptions = ['服务时间不合适', '临时有事无法按时服务', '订单信息填写错误', '重复下单', '其他']
 let requestSerial = 0
 
 const queryStatus = computed(() => {
@@ -318,7 +429,7 @@ async function removeOrder (order) {
   if (!isAuthenticated()) return goLogin()
   const confirmed = await showDialog({
     title: '删除订单',
-    content: '确定删除这笔已取消的订单吗？删除后无法恢复。',
+    content: '确定删除这笔已取消、未支付且未指派的订单吗？删除后无法恢复。',
     confirmText: '删除',
     danger: true
   })
@@ -330,6 +441,22 @@ async function removeOrder (order) {
   } catch (e) {
     showToast(e.message || '删除失败')
   }
+}
+
+function canDeleteOrder (order) {
+  return String(order?.orderStatus) === ORDER_STATUS.CANCELLED &&
+    String(order?.paymentStatus) === '0' &&
+    !order?.masterId
+}
+
+function orderActionCount (order) {
+  return Number(canCancelOrder(order)) +
+    Number(canPayOrder(order)) +
+    Number(isRefundInProgress(order)) +
+    Number(isRefundCompleted(order)) +
+    Number(isRefundCandidate(order)) +
+    1 +
+    Number(isReviewPending(order))
 }
 
 async function pay (order) {
@@ -350,18 +477,55 @@ async function pay (order) {
 }
 async function refund (order) {
   if (!isAuthenticated()) return goLogin()
-  const confirmed = await showDialog({
-    title: '申请退款',
-    content: '退款申请提交后需平台审核，审核通过将原路退回。确认提交？',
-    confirmText: '提交申请'
-  })
-  if (!confirmed) return
+  const unavailableReason = refundUnavailableReason(order)
+  if (unavailableReason) {
+    showDialog({
+      title: '暂不能申请退款',
+      content: unavailableReason,
+      showCancel: false
+    })
+    return
+  }
+  refundDialogOrder.value = order
+  refundReasonIndex.value = 0
+  refundReasonDropdownOpen.value = false
+  refundReasonCustom.value = ''
+  refundDialogVisible.value = true
+}
+
+function selectRefundReason (index) {
+  refundReasonIndex.value = index
+  refundReasonDropdownOpen.value = false
+  refundReasonCustom.value = ''
+}
+
+function closeRefundDialog () {
+  if (refundSubmitting.value) return
+  refundDialogVisible.value = false
+  refundReasonDropdownOpen.value = false
+  refundDialogOrder.value = null
+}
+
+async function submitRefund () {
+  const order = refundDialogOrder.value
+  if (!order || refundSubmitting.value) return
+  const selectedReason = refundReasonOptions[refundReasonIndex.value]
+  const reason = selectedReason === '其他' ? refundReasonCustom.value.trim() : selectedReason
+  if (!reason) return showToast('请填写退款原因')
+
+  refundSubmitting.value = true
   try {
-    await applyRefund(order.orderId, '用户主动申请')
+    const response = await applyRefund(order.orderId, reason)
+    // 只更新当前订单，其他卡片保留各自的退款状态。
+    order.refundStatus = String(response?.data?.refundStatus || response?.refundStatus || '0')
+    refundDialogVisible.value = false
+    refundDialogOrder.value = null
     toastSuccess('退款申请已提交')
-    loadOrders()
+    await loadOrders()
   } catch (e) {
     showToast(e.message || '申请失败')
+  } finally {
+    refundSubmitting.value = false
   }
 }
 
@@ -536,6 +700,13 @@ function review (order) { requireLogin(() => uni.navigateTo({ url: `/pages/revie
   border-top: 1rpx solid $line-soft;
 }
 
+.order-actions--single {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.order-actions--single .order-action-button { width: 50%; }
+
 .order-delete-action {
   display: flex;
   justify-content: flex-end;
@@ -574,11 +745,123 @@ function review (order) { requireLogin(() => uni.navigateTo({ url: `/pages/revie
 }
 .order-action-button--secondary:active { background: $bg-sunken; }
 
+.order-action-button--disabled {
+  border-color: $line;
+  background: $bg-sunken;
+  color: $ink-400;
+}
+.order-action-button--disabled:active { transform: none; }
+
 .reviewed-hint {
   padding: 0 $space-2;
   font-size: $font-micro;
   color: $ink-400;
 }
+
+.refund-modal-mask {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 $page-gutter;
+  background: rgba(35, 28, 24, 0.46);
+}
+
+.refund-modal {
+  width: 100%;
+  box-sizing: border-box;
+  padding: $space-4 $space-4 $space-3;
+  border-radius: $radius-xl;
+  background: $surface;
+  box-shadow: $shadow-float;
+}
+
+.refund-modal__title {
+  display: block;
+  color: $ink-900;
+  font-size: $font-title;
+  font-weight: $weight-bold;
+  text-align: center;
+}
+
+.refund-modal__desc {
+  display: block;
+  margin: $space-2 0 $space-3;
+  color: $ink-500;
+  font-size: $font-caption;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.refund-reason-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 84rpx;
+  padding: 0 $space-3;
+  border: 1rpx solid $line;
+  border-radius: $radius-md;
+  color: $ink-700;
+  font-size: $font-caption;
+}
+
+.refund-reason-options {
+  max-height: 360rpx;
+  margin-top: $space-1;
+  overflow: hidden;
+  border: 1rpx solid $line;
+  border-radius: $radius-md;
+  background: $surface;
+}
+
+.refund-reason-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72rpx;
+  padding: 0 $space-3;
+  color: $ink-700;
+  font-size: $font-caption;
+}
+
+.refund-reason-option + .refund-reason-option { border-top: 1rpx solid $line-soft; }
+.refund-reason-option--selected { color: $brand-600; background: $brand-50; }
+
+.refund-reason-custom {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 150rpx;
+  margin-top: $space-2;
+  padding: $space-3;
+  border: 1rpx solid $line;
+  border-radius: $radius-md;
+  color: $ink-900;
+  font-size: $font-caption;
+}
+
+.refund-reason-placeholder { color: $ink-400; }
+
+.refund-modal__actions {
+  display: flex;
+  gap: $space-2;
+  margin-top: $space-4;
+}
+
+.refund-modal__button {
+  flex: 1;
+  height: 80rpx;
+  margin: 0;
+  border-radius: $radius-pill;
+  font-size: $font-caption;
+  font-weight: $weight-semibold;
+  line-height: 80rpx;
+}
+
+.refund-modal__button::after { border: 0; }
+.refund-modal__button--cancel { background: $bg-sunken; color: $ink-500; }
+.refund-modal__button--submit { background: $brand-500; color: #fff; }
 
 .empty-action { width: 280rpx; margin-top: $space-4; line-height: 80rpx; }
 </style>

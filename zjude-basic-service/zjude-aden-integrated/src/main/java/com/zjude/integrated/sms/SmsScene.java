@@ -4,6 +4,5 @@ public enum SmsScene
 {
     LOGIN,
     REGISTER,
-    RESET_PASSWORD,
-    ORDER
+    RESET_PASSWORD
 }

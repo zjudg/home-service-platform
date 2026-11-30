@@ -107,15 +107,49 @@
         />
         <text class="action-side__label">{{ favorited ? '已收藏' : '收藏' }}</text>
       </view>
-      <view class="action-side" @click="contactService">
-        <uni-icons type="chat" size="19" color="#7a726c" />
-        <text class="action-side__label">咨询</text>
+      <button
+        v-if="miniProgramContactEnabled"
+        class="action-side action-side--contact"
+        open-type="contact"
+        aria-label="联系客服"
+        session-from="service-detail"
+      >
+        <uni-icons
+          type="headphones"
+          size="19"
+          color="#e06a3d"
+        />
+        <text class="action-side__label">
+          咨询
+        </text>
+      </button>
+      <view
+        v-else
+        class="action-side"
+        @click="contactVisible = true"
+      >
+        <uni-icons
+          type="headphones"
+          size="19"
+          color="#e06a3d"
+        />
+        <text class="action-side__label">
+          咨询
+        </text>
       </view>
       <view class="action-price">
         <UiPrice :value="service.price" size="md" />
       </view>
       <button class="primary-button action-button" @click="book">立即预约</button>
     </view>
+
+    <ContactSheet
+      v-if="!miniProgramContactEnabled"
+      v-model:visible="contactVisible"
+      :phone="supportPhone"
+      :hours="supportHours"
+      :qr-code="supportQrCode"
+    />
   </view>
 
   <AppFeedback />
@@ -128,6 +162,7 @@ import UiNavbar from '@/components/ui/UiNavbar.vue'
 import AppFeedback from '@/components/AppFeedback.vue'
 import UiPrice from '@/components/ui/UiPrice.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
+import ContactSheet from '@/components/ContactSheet.vue'
 import { parseServiceContent } from '@/utils/service-content'
 import { getService } from '@/api/service'
 import { addFavorite, checkFavorite, removeFavorite } from '@/api/favorite'
@@ -135,11 +170,17 @@ import { useConfigStore } from '@/stores/config'
 import { assetUrl } from '@/utils/assets'
 import { showDialog, showToast } from '@/utils/feedback'
 import { goLogin, isAuthenticated } from '@/utils/guard'
+import { isWeixin } from '@/utils/platform'
 
 const service = ref({})
 const errorMessage = ref('')
 const favorited = ref(false)
+const contactVisible = ref(false)
 const configStore = useConfigStore()
+const miniProgramContactEnabled = computed(() => isWeixin())
+const supportPhone = computed(() => String(configStore.site?.servicePhone || '').trim())
+const supportHours = computed(() => String(configStore.site?.serviceHours || '').trim())
+const supportQrCode = computed(() => assetUrl(configStore.site?.serviceQrCode || ''))
 
 const assurances = [
   { icon: 'person-filled', label: '实名认证' },
@@ -193,12 +234,6 @@ function book () {
   }).then(confirmed => {
     if (confirmed) goLogin(target)
   })
-}
-
-function contactService () {
-  const phone = String(configStore.site?.servicePhone || '').trim()
-  if (!phone) return showToast('客服电话暂未配置')
-  uni.makePhoneCall({ phoneNumber: phone, fail: () => showToast('拨号未完成') })
 }
 
 // 收藏：未登录先引导登录，登录后回到本页继续操作
@@ -456,6 +491,16 @@ async function loadFavoriteState (serviceId) {
   align-items: center;
   gap: 2rpx;
 }
+
+.action-side--contact {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: normal;
+}
+
+.action-side--contact::after { border: 0; }
 
 .action-side__label { font-size: 18rpx; color: $ink-500; }
 

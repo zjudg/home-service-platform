@@ -74,21 +74,52 @@ export function canPayOrder (order) {
 
 /** 用户端是否可以取消订单。 */
 export function canCancelOrder (order) {
-  return [ORDER_STATUS.PENDING, ORDER_STATUS.ACCEPTED, ORDER_STATUS.SERVING]
-    .includes(String(order?.orderStatus))
+  return String(order?.paymentStatus) === '0' &&
+    [ORDER_STATUS.PENDING, ORDER_STATUS.ACCEPTED, ORDER_STATUS.SERVING]
+      .includes(String(order?.orderStatus))
 }
 
-/** 已支付且未进入终态的订单可以申请退款。 */
-export function canRefundOrder (order) {
-  const status = String(order?.orderStatus)
+/** 退款申请处理中或等待审核时展示不可点击的进度状态。 */
+export function isRefundInProgress (order) {
+  return ['0', '1'].includes(String(order?.refundStatus ?? ''))
+}
+
+/** 已退款的订单不可再次申请。 */
+export function isRefundCompleted (order) {
+  return String(order?.refundStatus ?? '') === '2' || String(order?.paymentStatus) === '2'
+}
+
+/** 可显示退款入口的订单：已支付、服务未开始，且没有已提交/完成的退款。 */
+export function isRefundCandidate (order) {
   return String(order?.paymentStatus) === '1' &&
-    status !== ORDER_STATUS.FINISHED && status !== ORDER_STATUS.CANCELLED
+    [ORDER_STATUS.PENDING, ORDER_STATUS.ACCEPTED].includes(String(order?.orderStatus)) &&
+    !isRefundInProgress(order) && !isRefundCompleted(order)
+}
+
+/** 返回当前不能申请退款的原因；可申请时返回空字符串。 */
+export function refundUnavailableReason (order, now = Date.now()) {
+  if (!isRefundCandidate(order)) return '当前订单状态不支持申请退款'
+
+  const date = String(order?.appointmentDate || '').slice(0, 10)
+  const time = String(order?.slotName || '').match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)/)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !time) return '暂时无法确认预约开始时间，请联系客服处理'
+
+  const [year, month, day] = date.split('-').map(Number)
+  const startAt = new Date(year, month - 1, day, Number(time[1]), Number(time[2])).getTime()
+  if (!Number.isFinite(startAt)) return '暂时无法确认预约开始时间，请联系客服处理'
+  if (startAt - now <= 2 * 60 * 60 * 1000) return '距离预约开始不足2小时，不能申请退款'
+  return ''
+}
+
+/** 仅已支付、待接单/已接单且距预约开始时间超过两小时的订单可申请退款。 */
+export function canRefundOrder (order, now = Date.now()) {
+  return isRefundCandidate(order) && !refundUnavailableReason(order, now)
 }
 
 /** 是否需要渲染订单操作区。 */
 export function hasOrderActions (order) {
   const completed = String(order?.orderStatus) === ORDER_STATUS.FINISHED
-  return canCancelOrder(order) || canPayOrder(order) || canRefundOrder(order) ||
+  return canCancelOrder(order) || canPayOrder(order) || isRefundCandidate(order) ||
     isReviewPending(order) || (completed && !isReviewPending(order))
 }
 

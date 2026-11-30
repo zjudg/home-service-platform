@@ -23,10 +23,8 @@ import com.zjude.framework.manager.AsyncManager;
 import com.zjude.framework.manager.factory.AsyncFactory;
 import com.zjude.framework.web.service.TokenService;
 import com.zjude.framework.web.service.UserDetailsServiceImpl;
-import com.zjude.integrated.sms.SmsConfigKeys;
 import com.zjude.integrated.sms.SmsScene;
 import com.zjude.integrated.sms.SmsService;
-import com.zjude.system.service.ISysConfigService;
 import com.zjude.system.service.ISysUserService;
 
 /**
@@ -52,9 +50,6 @@ public class MiniSmsAuthController
 
     @Resource
     private RedisCache redisCache;
-
-    @Resource
-    private ISysConfigService configService;
 
     @Resource
     private SmsService smsService;
@@ -109,24 +104,7 @@ public class MiniSmsAuthController
         AjaxResult result = AjaxResult.success("验证码已发送");
         result.put("expireIn", TimeUnit.MINUTES.toSeconds(CODE_TTL_MINUTES));
         result.put("resendIn", SEND_INTERVAL_SECONDS);
-        if (isMockSmsEnabled())
-        {
-            // 未接通短信通道时回显验证码，便于联调；正式环境请关闭 sms.mock.enabled
-            result.put("mockCode", existing);
-        }
         return result;
-    }
-
-    private boolean isMockSmsEnabled()
-    {
-        try
-        {
-            return "true".equalsIgnoreCase(configService.selectConfigByKey(SmsConfigKeys.MOCK_ENABLED));
-        }
-        catch (Exception exception)
-        {
-            return false;
-        }
     }
 
     /** 手机号 + 验证码登录，手机号未注册时自动注册并直接返回 token */

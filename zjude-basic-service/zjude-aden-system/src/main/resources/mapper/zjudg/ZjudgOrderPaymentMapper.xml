@@ -33,6 +33,19 @@
     where order_id=#{orderId} and pay_status='0' order by create_time desc limit 1
   </select>
 
+  <select id="selectLatestByOrderId" resultMap="PaymentResult">
+    select <include refid="columns"/> from zjudg_order_payment
+    where order_id=#{orderId} order by create_time desc limit 1
+  </select>
+
+  <select id="selectForReconciliation" resultMap="PaymentResult">
+    select <include refid="columns"/> from zjudg_order_payment p
+    where p.order_id in (select o.order_id from zjudg_order o where o.payment_status='0')
+      and (p.pay_status='1' or (p.pay_status='0' and p.create_time &gt;= date_sub(sysdate(), interval 48 hour)))
+    order by (p.pay_status='1') desc, p.create_time desc
+    limit #{limit}
+  </select>
+
   <!-- 幂等：只有仍未支付的流水会被更新，重复回调不会产生副作用 -->
   <update id="markPaid">
     update zjudg_order_payment

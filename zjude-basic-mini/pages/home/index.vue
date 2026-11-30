@@ -288,7 +288,9 @@ import { getMiniBanners } from '@/api/mini'
 import { listCategories, listServices } from '@/api/service'
 import { assetUrl } from '@/utils/assets'
 import { toastInfo } from '@/utils/feedback'
+import { usePageShare } from '@/composables/usePageShare'
 
+usePageShare()
 const appStore = useAppStore(); const configStore = useConfigStore(); const cityStore = useCityStore()
 const startupLogo = computed(() => assetUrl(configStore.site?.mobileLogo || ''))
 const location = ref('')
@@ -365,7 +367,11 @@ async function loadHomeData () {
   if (serviceResult.status === 'fulfilled') services.value = responseList(serviceResult.value)
   else errorMessage.value = serviceResult.reason?.message || '服务加载失败，请检查网络后重试'
   // 轮播失败不影响首页其余内容，保留上一次结果并回退装修配置
-  if (bannerResult.status === 'fulfilled') tableBanners.value = responseList(bannerResult.value)
+  if (bannerResult.status === 'fulfilled') {
+    tableBanners.value = responseList(bannerResult.value)
+    const cover = tableBanners.value.find(banner => bannerImage(banner))
+    if (cover) configStore.shareCover = bannerImage(cover)
+  }
   bannerIndex.value = 0
   loading.value = false
 }

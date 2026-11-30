@@ -17,6 +17,7 @@ export const useConfigStore = defineStore('config', () => {
   const site = ref({})
   const navigation = ref({ items: [] })
   const home = ref({ navItems: [], banners: [] })
+  const shareCover = ref('')
   const category = ref({})
   const profile = ref({ navItems: [], orderItems: [] })
   const subscribeTemplates = ref({ enabled: false, accepted: '', finished: '', paid: '', adminCreated: '', adminAccepted: '' })
@@ -70,6 +71,12 @@ export const useConfigStore = defineStore('config', () => {
     return response?.status === 'fulfilled' ? payload(response.value) : fallback
   }
 
+  async function refreshSite () {
+    const response = await getMiniSite()
+    site.value = payload(response)
+    return site.value
+  }
+
   function normalizeNavigation (value) {
     return {
       ...value,
@@ -96,5 +103,5 @@ export const useConfigStore = defineStore('config', () => {
     return subscribeTemplates.value
   }
 
-  return { site, navigation, home, category, profile, subscribeTemplates, loading, loaded, error, appTitle, navigationReady, load, refreshSubscriptionTemplates }
+  return { site, navigation, home, category, profile, subscribeTemplates, shareCover, loading, loaded, error, appTitle, navigationReady, load, refreshSite, refreshSubscriptionTemplates }
 })

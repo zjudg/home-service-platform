@@ -9,9 +9,10 @@
       </template>
 
       <NoticePanel>
-        <div>* 配置阿里云短信 AccessKey、签名和不同业务场景的模板编号。</div>
+        <div>* 配置阿里云 AccessKey、签名和服务端点；短信模板统一在“模板管理”中维护。</div>
         <div>* 短信通道只能开启一个，选择一个启用后，其他通道会自动关闭。</div>
-        <div>* 验证码模板变量必须包含 code，例如：{"code":"验证码"}。</div>
+        <div>* 登录、注册验证码模板请在“模板管理”中分别配置，并选择“验证码”作为模板变量内容。</div>
+        <div>* 预约、支付和验证码通知统一在“模板管理”中维护。</div>
       </NoticePanel>
 
       <el-tabs v-model="activeTab">
@@ -23,6 +24,21 @@
             :rows="channelRows"
             :loading="loading"
             @config="openConfig"
+          />
+        </el-tab-pane>
+        <el-tab-pane
+          label="模板管理"
+          name="templates"
+        >
+          <SmsTemplateTable
+            :rows="templateRows"
+            :event-options="templateOptions.events"
+            :recipient-options="templateOptions.recipients"
+            :loading="templateLoading"
+            @add="openTemplateDialog()"
+            @edit="openTemplateDialog"
+            @remove="removeTemplate"
+            @manage-options="openOptionsDialog"
           />
         </el-tab-pane>
         <el-tab-pane
@@ -43,7 +59,9 @@
     <SmsConfigDialog
       v-model="dialogVisible"
       :form="smsForm"
-    :saving="saving"
+      :templates="templateRows"
+      :saving="saving"
+      :test-saving="testSaving"
     @save="saveConfig"
     @validate="validateConfig"
     @test="testConfig"
@@ -52,39 +70,72 @@
       v-model="recordDialogVisible"
       :record="currentRecord"
     />
+    <SmsTemplateDialog
+      v-model="templateDialogVisible"
+      :form="templateForm"
+      :saving="templateSaving"
+      :event-options="templateOptions.events"
+      :recipient-options="templateOptions.recipients"
+      @save="saveTemplate"
+    />
+    <SmsTemplateOptionsDialog
+      v-model="optionsDialogVisible"
+      :event-options="templateOptions.events"
+      :recipient-options="templateOptions.recipients"
+      :saving="optionSaving"
+      @add="createTemplateOption"
+      @remove="removeTemplateOption"
+    />
   </div>
 </template>
 
 <script setup name="SmsSettings">
-import { listConfig, saveConfig as savePageConfig, testSms, validateSms } from '@/api/settings/sms'
+import { ElMessageBox } from 'element-plus'
+import { listConfig, saveConfig as savePageConfig, testSms, validateSms, listSmsTemplates, listSmsTemplateOptions, createSmsTemplateOption, deleteSmsTemplateOption, createSmsTemplate, updateSmsTemplate, deleteSmsTemplate } from '@/api/settings/sms'
 import NoticePanel from '@/components/Settings/NoticePanel'
 import PageHeader from '@/components/Settings/PageHeader'
 import SmsChannelTable from './components/SmsChannelTable'
 import SmsConfigDialog from './components/SmsConfigDialog'
 import SmsRecordDialog from './components/SmsRecordDialog'
 import SmsRecordTable from './components/SmsRecordTable'
+import SmsTemplateTable from './components/SmsTemplateTable'
+import SmsTemplateDialog from './components/SmsTemplateDialog'
+import SmsTemplateOptionsDialog from './components/SmsTemplateOptionsDialog'
 
 const { proxy } = getCurrentInstance()
 
 const activeTab = ref('config')
 const loading = ref(false)
 const saving = ref(false)
+const testSaving = ref(false)
 const dialogVisible = ref(false)
 const recordDialogVisible = ref(false)
+const templateDialogVisible = ref(false)
+const templateLoading = ref(false)
+const templateSaving = ref(false)
 const currentRecord = ref(null)
 const configRecords = ref({})
+const templateRows = ref([])
+const templateOptions = ref({ events: [], recipients: [] })
+const optionsDialogVisible = ref(false)
+const optionSaving = ref(false)
+
+const templateForm = reactive({
+  id: '',
+  name: '',
+  templateCode: '',
+  event: '',
+  recipient: '',
+  variableRows: [],
+  enabled: true
+})
 
 const smsForm = reactive({
-  signature: '意象',
   appKey: '',
   secretKey: '',
   signName: '',
   endpoint: 'dysmsapi.aliyuncs.com',
-  regionId: 'cn-hangzhou',
-  loginTemplate: '',
-  registerTemplate: '',
-  resetPasswordTemplate: '',
-  orderTemplate: '',
+  orderAdminMobiles: '',
   status: '1'
 })
 
@@ -96,12 +147,6 @@ const recordQuery = reactive({
 })
 
 const smsSettings = [
-  {
-    key: 'sms.aliyun.signature',
-    field: 'signature',
-    label: '短信签名',
-    tip: '阿里云短信签名'
-  },
   {
     key: 'sms.aliyun.appKey',
     field: 'appKey',
@@ -121,34 +166,10 @@ const smsSettings = [
     tip: '默认 dysmsapi.aliyuncs.com'
   },
   {
-    key: 'sms.aliyun.regionId',
-    field: 'regionId',
-    label: '地域 ID',
-    tip: '默认 cn-hangzhou'
-  },
-  {
-    key: 'sms.aliyun.template.login',
-    field: 'loginTemplate',
-    label: '登录模板编号',
-    tip: '模板变量需要包含 code'
-  },
-  {
-    key: 'sms.aliyun.template.register',
-    field: 'registerTemplate',
-    label: '注册模板编号',
-    tip: '模板变量需要包含 code'
-  },
-  {
-    key: 'sms.aliyun.template.resetPassword',
-    field: 'resetPasswordTemplate',
-    label: '重置密码模板编号',
-    tip: '模板变量需要包含 code'
-  },
-  {
-    key: 'sms.aliyun.template.order',
-    field: 'orderTemplate',
-    label: '订单通知模板编号',
-    tip: '订单通知模板可使用业务自定义变量'
+    key: 'sms.aliyun.order.adminMobiles',
+    field: 'orderAdminMobiles',
+    label: '管理员接收手机号',
+    tip: '可填一个或多个手机号，多个号码用英文逗号分隔'
   },
   {
     key: 'sms.aliyun.secretKey',
@@ -192,7 +213,7 @@ function getList () {
       const setting = smsSettings.find(config => config.key === item.configKey)
       if (setting) {
         records[item.configKey] = item
-        smsForm[setting.field] = item.configKey === 'sms.aliyun.secretKey' ? '' : item.configValue
+        smsForm[setting.field] = item.configValue
       }
     })
     configRecords.value = records
@@ -205,20 +226,126 @@ function openConfig () {
   dialogVisible.value = true
 }
 
+async function getTemplates () {
+  templateLoading.value = true
+  try {
+    const response = await listSmsTemplates()
+    templateRows.value = response.data || []
+  } finally {
+    templateLoading.value = false
+  }
+}
+
+async function getTemplateOptions () {
+  const response = await listSmsTemplateOptions()
+  templateOptions.value = response.data || { events: [], recipients: [] }
+}
+
+async function openOptionsDialog () {
+  await getTemplateOptions()
+  optionsDialogVisible.value = true
+}
+
+async function createTemplateOption (option) {
+  optionSaving.value = true
+  try {
+    await createSmsTemplateOption(option)
+    proxy.$modal.msgSuccess('下拉选项已添加')
+    await getTemplateOptions()
+  } finally {
+    optionSaving.value = false
+  }
+}
+
+async function removeTemplateOption (option) {
+  try {
+    await ElMessageBox.confirm(`确定删除“${option.label}”吗？`, '删除确认', { type: 'warning' })
+  } catch {
+    return
+  }
+  await deleteSmsTemplateOption(option.type, option.id)
+  proxy.$modal.msgSuccess('下拉选项已删除')
+  await getTemplateOptions()
+}
+
+async function openTemplateDialog (row) {
+  if (!templateOptions.value.events.length || !templateOptions.value.recipients.length) {
+    await getTemplateOptions()
+  }
+  let variableRows = []
+  try {
+    variableRows = Object.entries(JSON.parse(row?.variableMapping || '{}')).map(([templateVariable, contextKey]) => ({
+      templateVariable,
+      contextKey
+    }))
+  } catch (error) {
+    variableRows = []
+  }
+  const configuredEvent = templateOptions.value.events.some(option => option.value === row?.event)
+    ? row?.event
+    : ''
+  const configuredRecipient = templateOptions.value.recipients.some(option => option.value === row?.recipient)
+    ? row?.recipient
+    : ''
+  Object.assign(templateForm, {
+    id: row?.id || '',
+    name: row?.name || '',
+    templateCode: row?.templateCode || '',
+    event: configuredEvent,
+    recipient: configuredRecipient,
+    variableRows,
+    enabled: row?.enabled ?? true
+  })
+  templateDialogVisible.value = true
+}
+
+async function saveTemplate (form) {
+  templateSaving.value = true
+  try {
+    const variableMapping = {}
+    for (const row of form.variableRows) {
+      if (!row.templateVariable || !row.contextKey) {
+        proxy.$modal.msgError('请完整填写每一项模板变量')
+        return
+      }
+      variableMapping[row.templateVariable.trim()] = row.contextKey
+    }
+    const data = { ...form, variableMapping: JSON.stringify(variableMapping) }
+    delete data.variableRows
+    if (data.id) {
+      await updateSmsTemplate(data.id, data)
+      proxy.$modal.msgSuccess('模板更新成功')
+    } else {
+      await createSmsTemplate(data)
+      proxy.$modal.msgSuccess('模板添加成功')
+    }
+    templateDialogVisible.value = false
+    await getTemplates()
+  } finally {
+    templateSaving.value = false
+  }
+}
+
+async function removeTemplate (row) {
+  try {
+    await ElMessageBox.confirm(`确定删除短信模板“${row.name}”吗？`, '删除确认', { type: 'warning' })
+  } catch {
+    return
+  }
+  await deleteSmsTemplate(row.id)
+  proxy.$modal.msgSuccess('模板删除成功')
+  await getTemplates()
+}
+
 async function saveConfig () {
   saving.value = true
   try {
     await savePageConfig({
-      'sms.aliyun.signature': String(smsForm.signature ?? ''),
       'sms.aliyun.appKey': String(smsForm.appKey ?? ''),
       'sms.aliyun.secretKey': String(smsForm.secretKey ?? ''),
       'sms.aliyun.signName': String(smsForm.signName ?? ''),
       'sms.aliyun.endpoint': String(smsForm.endpoint ?? ''),
-      'sms.aliyun.regionId': String(smsForm.regionId ?? ''),
-      'sms.aliyun.template.login': String(smsForm.loginTemplate ?? ''),
-      'sms.aliyun.template.register': String(smsForm.registerTemplate ?? ''),
-      'sms.aliyun.template.resetPassword': String(smsForm.resetPasswordTemplate ?? ''),
-      'sms.aliyun.template.order': String(smsForm.orderTemplate ?? ''),
+      'sms.aliyun.order.adminMobiles': String(smsForm.orderAdminMobiles ?? ''),
       'sms.aliyun.status': String(smsForm.status ?? '')
     })
     proxy.$modal.msgSuccess('保存成功')
@@ -233,9 +360,14 @@ async function validateConfig () {
   proxy.$modal.msgSuccess('短信配置完整')
 }
 
-async function testConfig ({ mobile, code }) {
-  await testSms({ mobile, code })
-  proxy.$modal.msgSuccess('测试短信发送成功')
+async function testConfig ({ templateId, mobile }) {
+  testSaving.value = true
+  try {
+    await testSms({ templateId, mobile })
+    proxy.$modal.msgSuccess('测试短信已通过阿里云接口发送')
+  } finally {
+    testSaving.value = false
+  }
 }
 
 function queryRecords () {
@@ -255,4 +387,6 @@ function viewRecord (row) {
 }
 
 getList()
+getTemplates()
+getTemplateOptions()
 </script>

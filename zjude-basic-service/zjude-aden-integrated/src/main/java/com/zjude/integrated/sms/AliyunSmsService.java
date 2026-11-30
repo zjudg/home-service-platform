@@ -18,13 +18,16 @@ public class AliyunSmsService
     @Resource
     private ISysConfigService configService;
 
-    public void send(String mobile, SmsScene scene, Map<String, String> params)
+    public void sendWithTemplateCode(String mobile, String templateCode, Map<String, String> params)
     {
         requireMobile(mobile);
         String accessKeyId = required(SmsConfigKeys.ALIYUN_ACCESS_KEY_ID, "阿里云短信 AccessKey");
         String accessKeySecret = required(SmsConfigKeys.ALIYUN_ACCESS_KEY_SECRET, "阿里云短信 AccessKeySecret");
-        String signName = required(signKey(), "阿里云短信签名");
-        String templateCode = required(templateKey(scene), "阿里云短信模板编号");
+        String signName = required(SmsConfigKeys.ALIYUN_SIGN_NAME, "阿里云短信签名");
+        if (StringUtils.isEmpty(templateCode))
+        {
+            throw new ServiceException("阿里云短信模板编号不能为空");
+        }
         try
         {
             Config config = new Config()
@@ -54,28 +57,6 @@ public class AliyunSmsService
             }
             throw new ServiceException("短信发送失败：" + exception.getMessage());
         }
-    }
-
-    public void sendCode(String mobile, SmsScene scene, String code)
-    {
-        send(mobile, scene, Map.of("code", code));
-    }
-
-    private String signKey()
-    {
-        return StringUtils.isNotEmpty(value(SmsConfigKeys.ALIYUN_SIGN_NAME, ""))
-                ? SmsConfigKeys.ALIYUN_SIGN_NAME : SmsConfigKeys.ALIYUN_SIGNATURE;
-    }
-
-    private String templateKey(SmsScene scene)
-    {
-        return switch (scene)
-        {
-            case LOGIN -> SmsConfigKeys.ALIYUN_TEMPLATE_LOGIN;
-            case REGISTER -> SmsConfigKeys.ALIYUN_TEMPLATE_REGISTER;
-            case RESET_PASSWORD -> SmsConfigKeys.ALIYUN_TEMPLATE_RESET_PASSWORD;
-            case ORDER -> SmsConfigKeys.ALIYUN_TEMPLATE_ORDER;
-        };
     }
 
     private String required(String key, String name)

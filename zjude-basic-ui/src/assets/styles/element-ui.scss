@@ -158,6 +158,14 @@ body {
   font-weight: $weight-medium;
 }
 
+// Dialog labels should stay on one line and grow when their text exceeds
+// the configured label width (common for longer Chinese field names).
+.el-dialog .el-form-item__label {
+  min-width: max-content;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .el-table {
   --el-table-bg-color: #{$surface};
   --el-table-tr-bg-color: #{$surface};

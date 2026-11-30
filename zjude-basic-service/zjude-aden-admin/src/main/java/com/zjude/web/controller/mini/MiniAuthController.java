@@ -7,6 +7,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Duration;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
@@ -19,7 +20,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.zjude.common.annotation.Anonymous;
+import com.zjude.common.annotation.RateLimiter;
 import com.zjude.common.constant.Constants;
+import com.zjude.common.enums.LimitType;
 import com.zjude.common.utils.MessageUtils;
 import com.zjude.common.core.domain.AjaxResult;
 import com.zjude.common.core.domain.entity.SysUser;
@@ -30,6 +33,7 @@ import com.zjude.framework.manager.factory.AsyncFactory;
 import com.zjude.framework.web.service.TokenService;
 import com.zjude.framework.web.service.UserDetailsServiceImpl;
 import com.zjude.integrated.wechat.WechatConfigService;
+import com.zjude.integrated.wechat.WechatAccessTokenService;
 import com.zjude.system.mapper.SysUserMapper;
 import com.zjude.system.service.ISysUserService;
 
@@ -40,9 +44,13 @@ import com.zjude.system.service.ISysUserService;
 public class MiniAuthController
 {
     private static final String SESSION_URL = "https://api.weixin.qq.com/sns/jscode2session";
+    private static final String PHONE_NUMBER_URL = "https://api.weixin.qq.com/wxa/business/getuserphonenumber";
 
     @Resource
     private WechatConfigService wechatConfigService;
+
+    @Resource
+    private WechatAccessTokenService wechatAccessTokenService;
 
     @Resource
     private SysUserMapper userMapper;
@@ -155,6 +163,60 @@ public class MiniAuthController
         }
     }
 
+    /**
+     * Exchange a WeChat phone authorization code and return the verified number for display.
+     * This public pre-registration endpoint does not create an account or persist the number.
+     */
+    @RateLimiter(time = 60, count = 10, limitType = LimitType.IP)
+    @PostMapping("/phone-number")
+    public AjaxResult getPhoneNumber(@RequestBody WechatPhoneNumberBody body)
+    {
+        if (body == null || !StringUtils.hasText(body.code()) || body.code().length() > 256)
+        {
+            return AjaxResult.error("微信手机号授权信息不完整，请重新授权");
+        }
+        try
+        {
+            JSONObject payload = new JSONObject();
+            payload.put("code", body.code());
+            String accessToken = URLEncoder.encode(wechatAccessTokenService.getAccessToken(), StandardCharsets.UTF_8);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(PHONE_NUMBER_URL + "?access_token=" + accessToken))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.toJSONString(payload), StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> response = HttpClient.newHttpClient()
+                    .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JSONObject result = JSON.parseObject(response.body());
+            if (result == null || (result.getInteger("errcode") != null && result.getInteger("errcode") != 0))
+            {
+                return AjaxResult.error("微信手机号授权校验失败，请重新授权");
+            }
+
+            JSONObject phoneInfo = result.getJSONObject("phone_info");
+            String phoneNumber = phoneInfo == null ? null : phoneInfo.getString("purePhoneNumber");
+            if (!StringUtils.hasText(phoneNumber) && phoneInfo != null)
+            {
+                phoneNumber = phoneInfo.getString("phoneNumber");
+            }
+            if (phoneNumber == null || !phoneNumber.matches("^1\\d{10}$"))
+            {
+                return AjaxResult.error("微信未返回有效的中国大陆手机号");
+            }
+            return AjaxResult.success().put("phoneNumber", phoneNumber);
+        }
+        catch (InterruptedException exception)
+        {
+            Thread.currentThread().interrupt();
+            return AjaxResult.error("手机号授权被中断，请重试");
+        }
+        catch (Exception exception)
+        {
+            return AjaxResult.error("手机号授权失败，请稍后重试");
+        }
+    }
+
     private JSONObject exchangeCode(String code, String appId, String appSecret) throws Exception
     {
         String query = "?appid=" + encode(appId) + "&secret=" + encode(appSecret) + "&js_code=" + encode(code) + "&grant_type=authorization_code";
@@ -173,6 +235,10 @@ public class MiniAuthController
     }
 
     public record WechatLoginBody(String code, String nickname, String avatarUrl, boolean silent)
+    {
+    }
+
+    public record WechatPhoneNumberBody(String code)
     {
     }
 }

@@ -360,6 +360,10 @@ public class ZjudgOrderServiceImpl implements IZjudgOrderService
             // 不区分"不存在"与"不属于本人"，避免泄露他人订单是否存在
             throw new ServiceException("订单不存在");
         }
+        if (target == ZjudgOrderStatus.CANCELLED && !PAYMENT_UNPAID.equals(order.getPaymentStatus()))
+        {
+            throw new ServiceException("已支付订单不能直接取消，请申请退款");
+        }
         ZjudgOrderStatus current = ZjudgOrderStatus.of(order.getOrderStatus());
         if (current == null)
         {
@@ -373,7 +377,9 @@ public class ZjudgOrderServiceImpl implements IZjudgOrderService
         {
             throw new ServiceException("订单当前状态不允许变更为" + target.getLabel());
         }
-        int rows = mapper.updateStatusOwned(orderId, userId, current.getCode(), target.getCode(), userId);
+        int rows = target == ZjudgOrderStatus.CANCELLED
+                ? mapper.cancelUnpaidOwned(orderId, userId, current.getCode(), target.getCode(), userId)
+                : mapper.updateStatusOwned(orderId, userId, current.getCode(), target.getCode(), userId);
         if (rows == 0)
         {
             // 并发下单/重复提交导致状态已被他人改变

@@ -29,11 +29,13 @@
       </text>
     </view>
   </view>
+  <AppFloatingActions />
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import uniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
+import AppFloatingActions from '@/components/AppFloatingActions.vue'
 import { useConfigStore } from '@/stores/config'
 import { assetUrl } from '@/utils/assets'
 import { showToast } from '@/utils/feedback'

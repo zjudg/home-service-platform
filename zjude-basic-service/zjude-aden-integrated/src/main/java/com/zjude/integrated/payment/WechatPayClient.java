@@ -366,8 +366,7 @@ public class WechatPayClient
         require(config.wechatPublicKeyId(), "微信支付公钥 ID");
         require(outTradeNo, "商户订单号");
 
-        String path = QUERY_PATH + "?mchid=" + config.mchId() + "&out_trade_no="
-                + java.net.URLEncoder.encode(outTradeNo, StandardCharsets.UTF_8);
+        String path = queryPathByOutTradeNo(outTradeNo, config.mchId());
         String nonce = UUID.randomUUID().toString().replace("-", "");
         long timestamp = System.currentTimeMillis() / 1000;
         try
@@ -405,6 +404,16 @@ public class WechatPayClient
         {
             throw new ServiceException("微信支付查单失败，请检查商户私钥和网络配置");
         }
+    }
+
+    /**
+     * Builds the official WeChat Pay v3 query URI: out_trade_no is a path segment,
+     * while mchid is the query parameter. The exact URI (including query) is signed.
+     */
+    static String queryPathByOutTradeNo(String outTradeNo, String mchId)
+    {
+        return QUERY_PATH + "/" + java.net.URLEncoder.encode(outTradeNo, StandardCharsets.UTF_8)
+                + "?mchid=" + java.net.URLEncoder.encode(mchId, StandardCharsets.UTF_8);
     }
 
     private String authorization(PaymentConfig config, String nonce, long timestamp, String body, String path) throws Exception

@@ -1,13 +1,15 @@
 package com.zjude.web.service.impl;
 
 import java.math.BigDecimal;
-import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import jakarta.annotation.Resource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.zjude.common.exception.ServiceException;
@@ -17,6 +19,7 @@ import com.zjude.integrated.payment.PaymentConfig;
 import com.zjude.integrated.payment.PaymentConfigService;
 import com.zjude.integrated.payment.PaymentProvider;
 import com.zjude.integrated.payment.WechatPayClient;
+import com.zjude.integrated.sms.SmsTemplateDispatcher;
 import com.zjude.system.domain.ZjudgOrder;
 import com.zjude.system.domain.ZjudgOrderPayment;
 import com.zjude.system.mapper.SysUserMapper;
@@ -71,6 +74,9 @@ public class ZjudgOrderPaymentServiceImpl implements IZjudgOrderPaymentService
 
     @Resource
     private IZjudgDispatchService dispatchService;
+
+    @Resource
+    private SmsTemplateDispatcher smsTemplateDispatcher;
 
     @Resource
     private BaseKeyGenerate keyGenerate;
@@ -196,21 +202,65 @@ public class ZjudgOrderPaymentServiceImpl implements IZjudgOrderPaymentService
         {
             return order;
         }
-        ZjudgOrderPayment payment = paymentMapper.selectPendingByOrderId(orderId);
+        // 查询最近流水而非只查待支付流水：支付流水有成功记录但订单状态未同步时，
+        // 可按已确认的微信支付结果修复订单状态。
+        ZjudgOrderPayment payment = paymentMapper.selectLatestByOrderId(orderId);
         if (payment == null)
         {
             return order;
         }
-        try
+        if (ZjudgOrderPayment.STATUS_PAID.equals(payment.getPayStatus()))
         {
-            confirmByQuery(payment.getOutTradeNo());
+            confirmPaid(payment.getOutTradeNo(), payment.getTransactionId(), null);
         }
-        catch (Exception exception)
+        else if (ZjudgOrderPayment.STATUS_PENDING.equals(payment.getPayStatus()))
         {
-            log.warn("主动查单失败 orderId={}", orderId, exception);
+            try
+            {
+                confirmByQuery(payment.getOutTradeNo());
+            }
+            catch (Exception exception)
+            {
+                log.warn("主动查单失败 orderId={}", orderId, exception);
+            }
         }
         ZjudgOrder latest = orderMapper.selectById(orderId);
         return latest == null ? order : latest;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int reconcilePendingPayments()
+    {
+        List<ZjudgOrderPayment> payments = paymentMapper.selectForReconciliation(30);
+        int repaired = 0;
+        for (ZjudgOrderPayment payment : payments)
+        {
+            try
+            {
+                boolean paid;
+                if (ZjudgOrderPayment.STATUS_PAID.equals(payment.getPayStatus()))
+                {
+                    // 流水已由微信验签/查单确认过，直接幂等补写订单状态。
+                    paid = confirmPaid(payment.getOutTradeNo(), payment.getTransactionId(), null);
+                }
+                else
+                {
+                    // 对近期仍待支付的流水以微信查单为准，补偿未送达的支付回调。
+                    paid = confirmByQuery(payment.getOutTradeNo());
+                }
+                if (paid)
+                {
+                    repaired++;
+                }
+            }
+            catch (Exception exception)
+            {
+                // 单笔查单失败不阻断本轮其他支付的核对。
+                log.warn("定时支付状态补偿失败 outTradeNo={}", payment.getOutTradeNo(), exception);
+            }
+        }
+        return repaired;
     }
 
     /**
@@ -255,14 +305,16 @@ public class ZjudgOrderPaymentServiceImpl implements IZjudgOrderPaymentService
         int paymentRows = paymentMapper.markPaid(outTradeNo, transactionId, truncateRaw(raw));
         if (paymentRows == 0)
         {
-            // 已经处理过，幂等返回成功，避免微信重复重试
-            log.info("支付回调重复，已忽略 outTradeNo={}", outTradeNo);
-            return true;
+            // 支付流水可能先前已标记成功，但订单状态因旧数据/异常未同步。
+            // 仍继续幂等更新订单，让重复回调或主动查单可以自动修复该状态。
+            log.info("支付流水已处理，继续核对订单状态 outTradeNo={}", outTradeNo);
         }
         int orderRows = orderMapper.markPaid(payment.getOrderId(), "wechat");
         if (orderRows > 0)
         {
-            notifyService.notifyPaid(orderMapper.selectById(payment.getOrderId()));
+            ZjudgOrder paidOrder = orderMapper.selectById(payment.getOrderId());
+            notifyService.notifyPaid(paidOrder);
+            notifyOrderPaidBySmsAfterCommit(paidOrder);
             // 支付成功后触发自动派单；失败不影响支付结果，由定时任务或后台补派
             try
             {
@@ -274,6 +326,35 @@ public class ZjudgOrderPaymentServiceImpl implements IZjudgOrderPaymentService
             }
         }
         return true;
+    }
+
+    /**
+     * 支付状态事务提交后发送用户及管理员短信，避免事务回滚时发出虚假的支付成功通知。
+     * 此方法只会在订单支付状态首次从未支付更新为已支付时触发，重复回调不会重复发送。
+     */
+    private void notifyOrderPaidBySmsAfterCommit(ZjudgOrder order)
+    {
+        if (order == null)
+        {
+            return;
+        }
+        Runnable send = () -> sendOrderPaidSms(order);
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    send.run();
+                }
+            });
+        else
+            send.run();
+    }
+
+    private void sendOrderPaidSms(ZjudgOrder order)
+    {
+        smsTemplateDispatcher.sendOrderPaid(order);
     }
 
     /**

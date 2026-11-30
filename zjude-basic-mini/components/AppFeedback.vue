@@ -30,11 +30,14 @@
       </view>
     </view>
   </view>
+
+  <AppLoginPopup />
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import uniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
+import AppLoginPopup from '@/components/AppLoginPopup.vue'
 import { dialog, resolveDialog, toast } from '@/utils/feedback'
 
 const ICONS = {
@@ -59,7 +62,8 @@ function onCancel () { resolveDialog(false) }
   position: fixed;
   top: 50%;
   left: 50%;
-  z-index: 300;
+  /* Login/register popup uses z-index 1000; keep feedback visible above overlays. */
+  z-index: 1200;
   display: flex;
   align-items: center;
   gap: $space-2;
