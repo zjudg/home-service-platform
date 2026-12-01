@@ -35,7 +35,8 @@
                 </div>
               </li>
               <li class="list-group-item">
-                <svg-icon icon-class="tree" />所属部�?                        <div
+                <svg-icon icon-class="tree" />所属部门
+                <div
                   v-if="state.user.dept"
                   class="pull-right"
                 >
@@ -43,7 +44,8 @@
                 </div>
               </li>
               <li class="list-group-item">
-                <svg-icon icon-class="peoples" />所属角�?                        <div class="pull-right">
+                <svg-icon icon-class="peoples" />所属角色
+                <div class="pull-right">
                   {{ state.roleGroup }}
                 </div>
               </li>

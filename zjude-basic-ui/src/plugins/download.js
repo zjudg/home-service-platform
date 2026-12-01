@@ -45,7 +45,7 @@ export default {
   },
   zip (url, name) {
     const downloadUrl = baseURL + url
-    downloadLoadingInstance = ElLoading.service({ text: '�����������ݣ����Ժ�', background: 'rgba(0, 0, 0, 0.7)', })
+    downloadLoadingInstance = ElLoading.service({ text: '正在下载数据，请稍候...', background: 'rgba(0, 0, 0, 0.7)', })
     axios({
       method: 'get',
       url: downloadUrl,
@@ -62,7 +62,7 @@ export default {
       downloadLoadingInstance.close()
     }).catch((r) => {
       console.error(r)
-      ElMessage.error('�����ļ����ִ�������ϵ����Ա��')
+      ElMessage.error('下载文件出现错误，请联系管理员！')
       downloadLoadingInstance.close()
     })
   },
