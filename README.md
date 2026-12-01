@@ -85,9 +85,9 @@ Zjude Aden 是一套面向家政、上门服务和本地生活服务场景的开
 
 <table>
   <tr>
-    <td align="center"><a href="images/mini-master-order-hall.png"><img src="images/mini-master-order-hall.png" alt="师傅端接单大厅" width="200"></a><br>接单大厅</td>
-    <td align="center"><a href="images/mini-master-orders-empty.png"><img src="images/mini-master-orders-empty.png" alt="师傅端我的订单暂无数据" width="200"></a><br>我的订单</td>
-    <td align="center"><a href="images/mini-master-profile.png"><img src="images/mini-master-profile.png" alt="师傅端我的页面" width="200"></a><br>我的页面</td>
+    <td align="center"><a href="images/mini-master-order-hall.jpg"><img src="images/mini-master-order-hall.jpg" alt="师傅端接单大厅" width="200"></a><br>接单大厅</td>
+    <td align="center"><a href="images/mini-master-orders-empty.jpg"><img src="images/mini-master-orders-empty.jpg" alt="师傅端我的订单暂无数据" width="200"></a><br>我的订单</td>
+    <td align="center"><a href="images/mini-master-profile.jpg"><img src="images/mini-master-profile.jpg" alt="师傅端我的页面" width="200"></a><br>我的页面</td>
   </tr>
 </table>
 
